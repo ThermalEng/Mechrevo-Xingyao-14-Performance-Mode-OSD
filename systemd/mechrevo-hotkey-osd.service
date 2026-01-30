@@ -1,0 +1,12 @@
+[Unit]
+Description=机械革命星耀14 热键 OSD 监控
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/mechrevo-hotkey-monitor.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
