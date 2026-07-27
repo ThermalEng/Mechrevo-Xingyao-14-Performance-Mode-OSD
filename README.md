@@ -14,8 +14,9 @@ On-Screen Display (OSD) notification for Fn+X performance mode switching on Mech
 ### Features
 
 - Shows OSD notification when switching between **Balanced** and **Performance** modes via Fn+X
+- When supported, synchronizes the Linux power profile: `0x0041` selects `balanced`, and `0x0042` selects `performance`
 - Automatic startup via systemd user service
-- Lightweight bash script with no additional dependencies
+- Desktop-independent: works with KDE, GNOME, Cinnamon, and other notification servers implementing the Freedesktop notification interface
 
 ### Compatibility
 
@@ -25,6 +26,18 @@ On-Screen Display (OSD) notification for Fn+X performance mode switching on Mech
 | Board | P916F-STX (Strix Point) |
 | CPU | AMD Ryzen AI 9 H 365 / Ryzen 7 H 255 |
 | Tested OS | Fedora 43 (Kernel 6.18+) |
+
+#### Linux requirements
+
+This tool is distribution- and desktop-independent, but it does not support every Linux configuration. Linux power profile synchronization requires:
+
+- systemd and journald, including permission for the user service to read kernel logs
+- `power-profiles-daemon` with the `powerprofilesctl` command
+- Both `balanced` and `performance` profiles exposed by the hardware and daemon
+- `notify-send` and a Freedesktop-compatible notification server
+- The `huawei-wmi` kernel module and Fn+X events using scancodes `0x0041`/`0x0042`
+
+The installer checks `powerprofilesctl`, daemon communication, and the required profiles. If all checks pass, it installs OSD notifications with Linux profile synchronization. Otherwise, it installs OSD notifications only and reports why synchronization is unavailable. Systems using only TLP, auto-cpufreq, TuneD, or another power manager without `power-profiles-daemon` can therefore use the OSD, but not the synchronization feature.
 
 #### May also work on
 
@@ -54,7 +67,8 @@ The Xingyao 14 shares the **same WMI interface as Huawei MateBook laptops**, ind
 3. EC sends WMI event to notify OS of the mode change
 4. The `huawei-wmi` driver receives the event but doesn't recognize the scancode
 5. Kernel logs: `input inputXX: Unknown key pressed, code: 0x0041/0x0042`
-6. This tool monitors those log messages and displays OSD notifications
+6. When supported, this tool maps the event to the matching `power-profiles-daemon` profile
+7. It displays an OSD notification
 
 #### Scancode Mapping
 
@@ -69,16 +83,20 @@ The Xingyao 14 shares the **same WMI interface as Huawei MateBook laptops**, ind
 
 - `huawei-wmi` kernel module (usually auto-loaded)
 - `libnotify` (provides `notify-send`)
+- Optional for Linux profile synchronization: `power-profiles-daemon` (provides `powerprofilesctl`)
 
 ```bash
 # Fedora
-sudo dnf install libnotify
+sudo dnf install libnotify power-profiles-daemon
 
 # Ubuntu/Debian
-sudo apt install libnotify-bin
+sudo apt install libnotify-bin power-profiles-daemon
 
 # Arch
-sudo pacman -S libnotify
+sudo pacman -S libnotify power-profiles-daemon
+
+# openSUSE
+sudo zypper install libnotify-tools power-profiles-daemon
 ```
 
 #### Install (Script)
@@ -123,10 +141,16 @@ systemctl --user daemon-reload
 
 ### Usage
 
-Simply press **Fn+X** to switch performance modes. An OSD notification will appear showing:
+Simply press **Fn+X** to switch performance modes. When synchronization is supported, the matching Linux power profile is selected. An OSD notification appears in either case:
 
 - **Balanced** - Balance between performance and power
 - **Performance** - Maximum performance
+
+Check the synchronized Linux profile with:
+
+```bash
+powerprofilesctl get
+```
 
 #### Manual Commands
 
@@ -198,8 +222,9 @@ MIT License
 ### 功能特性
 
 - 通过 Fn+X 切换 **平衡模式** 和 **性能模式** 时显示 OSD 通知
+- 系统支持时同步 Linux 电源档位：`0x0041` 设置为 `balanced`，`0x0042` 设置为 `performance`
 - 通过 systemd 用户服务实现开机自启
-- 轻量级 bash 脚本，无额外依赖
+- 不依赖特定桌面环境：兼容 KDE、GNOME、Cinnamon 及其他实现 Freedesktop 通知接口的通知服务
 
 ### 兼容性
 
@@ -209,6 +234,18 @@ MIT License
 | 主板 | P916F-STX (Strix Point 平台) |
 | 处理器 | AMD Ryzen AI 9 H 365 / Ryzen 7 H 255 |
 | 测试系统 | Fedora 43 (内核 6.18+) |
+
+#### Linux 环境要求
+
+本工具不绑定特定发行版或桌面环境，但并非适用于所有 Linux 配置。Linux 电源档位联动要求：
+
+- 使用 systemd 和 journald，且用户服务有权限读取内核日志
+- 安装并运行 `power-profiles-daemon`，提供 `powerprofilesctl`
+- 硬件和守护进程同时提供 `balanced`、`performance` 档位
+- 安装 `notify-send`，并运行兼容 Freedesktop 接口的通知服务
+- 加载 `huawei-wmi` 内核模块，Fn+X 产生 `0x0041`/`0x0042` 扫描码
+
+安装脚本会检查 `powerprofilesctl`、守护进程通信和所需档位。全部通过时安装 OSD 通知和 Linux 档位联动；否则说明不适用的原因，但仍然安装 OSD 通知。仅使用 TLP、auto-cpufreq、TuneD 或其他电源管理工具、且没有运行 `power-profiles-daemon` 的系统可以使用 OSD，但不能使用联动功能。
 
 #### 可能兼容的设备
 
@@ -238,7 +275,8 @@ lsmod | grep huawei_wmi
 3. EC 发送 WMI 事件通知操作系统模式已切换
 4. `huawei-wmi` 驱动接收到事件但不识别该扫描码
 5. 内核日志显示：`input inputXX: Unknown key pressed, code: 0x0041/0x0042`
-6. 本工具监控这些日志消息并显示 OSD 通知
+6. 系统支持时，本工具将事件映射到对应的 `power-profiles-daemon` 档位
+7. 显示 OSD 通知
 
 #### 扫描码映射
 
@@ -253,16 +291,20 @@ lsmod | grep huawei_wmi
 
 - `huawei-wmi` 内核模块（通常自动加载）
 - `libnotify`（提供 `notify-send` 命令）
+- Linux 档位联动的可选依赖：`power-profiles-daemon`（提供 `powerprofilesctl` 命令）
 
 ```bash
 # Fedora
-sudo dnf install libnotify
+sudo dnf install libnotify power-profiles-daemon
 
 # Ubuntu/Debian
-sudo apt install libnotify-bin
+sudo apt install libnotify-bin power-profiles-daemon
 
 # Arch
-sudo pacman -S libnotify
+sudo pacman -S libnotify power-profiles-daemon
+
+# openSUSE
+sudo zypper install libnotify-tools power-profiles-daemon
 ```
 
 #### 安装（脚本）
@@ -307,10 +349,16 @@ systemctl --user daemon-reload
 
 ### 使用方法
 
-按 **Fn+X** 切换性能模式，屏幕将显示 OSD 通知：
+按 **Fn+X** 切换性能模式时，如果系统支持联动，脚本会选择对应的 Linux 电源档位；无论是否支持联动，都会显示 OSD 通知：
 
 - **Balanced** - 性能与功耗平衡
 - **Performance** - 最高性能
+
+可用以下命令检查联动后的 Linux 档位：
+
+```bash
+powerprofilesctl get
+```
 
 #### 手动命令
 

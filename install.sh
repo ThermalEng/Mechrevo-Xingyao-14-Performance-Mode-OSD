@@ -26,6 +26,32 @@ if ! command -v notify-send &> /dev/null; then
     exit 1
 fi
 
+# Check whether optional Linux power profile synchronization is supported
+SYNC_SUPPORTED=true
+
+if ! command -v powerprofilesctl &> /dev/null; then
+    SYNC_SUPPORTED=false
+    SYNC_REASON="powerprofilesctl not found"
+elif ! profiles=$(LC_ALL=C powerprofilesctl list 2>&1); then
+    SYNC_SUPPORTED=false
+    SYNC_REASON="cannot communicate with power-profiles-daemon"
+else
+    for required_profile in balanced performance; do
+        if ! grep -Eq "^[[:space:]]*\\*?[[:space:]]*${required_profile}:" <<< "$profiles"; then
+            SYNC_SUPPORTED=false
+            SYNC_REASON="required profile unavailable: $required_profile"
+            break
+        fi
+    done
+fi
+
+if $SYNC_SUPPORTED; then
+    echo "[OK] Linux power profile synchronization is supported."
+else
+    echo "[Warning] Linux power profile synchronization is unavailable: $SYNC_REASON"
+    echo "The OSD notification will still be installed."
+fi
+
 # Create directories
 echo "[1/4] Creating directories..."
 mkdir -p ~/.local/bin
@@ -49,6 +75,11 @@ echo ""
 echo "=== Installation Complete ==="
 echo ""
 echo "The OSD will now show when you press Fn+X to switch performance modes."
+if $SYNC_SUPPORTED; then
+    echo "Linux power profiles will also switch between balanced and performance."
+else
+    echo "Linux power profile synchronization is disabled on this system."
+fi
 echo ""
 echo "Useful commands:"
 echo "  Status:  systemctl --user status mechrevo-hotkey-osd.service"

@@ -3,6 +3,7 @@
 # 监听 huawei-wmi 性能模式切换事件 (Fn+X)
 
 NOTIFY_ID_FILE="/tmp/mechrevo-osd-notify-id"
+SYNC_LINUX_PROFILE=false
 
 # 扫描码到模式的映射（仅两档）
 # 0x0041 = Balanced
@@ -21,6 +22,20 @@ get_icon() {
         "performance") echo "power-profile-performance-symbolic" ;;
     esac
 }
+
+supports_linux_profile_sync() {
+    local profiles
+    local required_profile
+
+    command -v powerprofilesctl &> /dev/null || return 1
+    profiles=$(LC_ALL=C powerprofilesctl list 2>/dev/null) || return 1
+
+    for required_profile in balanced performance; do
+        grep -Eq "^[[:space:]]*\\*?[[:space:]]*${required_profile}:" <<< "$profiles" || return 1
+    done
+}
+
+supports_linux_profile_sync && SYNC_LINUX_PROFILE=true
 
 show_osd() {
     local code="$1"
@@ -46,8 +61,22 @@ show_osd() {
     echo "$new_id" > "$NOTIFY_ID_FILE"
 }
 
+sync_linux_profile() {
+    local code="$1"
+
+    $SYNC_LINUX_PROFILE || return
+
+    case "$code" in
+        "0x0041") powerprofilesctl set balanced ;;
+        "0x0042") powerprofilesctl set performance ;;
+    esac
+}
+
 # 监听内核日志中的性能模式切换事件
 journalctl -f -k | grep --line-buffered "Unknown key pressed" | while read line; do
     code=$(echo "$line" | grep -oP 'code: 0x[0-9a-fA-F]+' | cut -d' ' -f2)
-    [[ -n "$code" ]] && show_osd "$code"
+    if [[ -n "$code" ]]; then
+        sync_linux_profile "$code"
+        show_osd "$code"
+    fi
 done
